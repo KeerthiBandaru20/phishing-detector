@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Phishing Email Detector</title>
+<style>
+  :root {
+    --bg:      #0f1117;
+    --card:    #1a1d27;
+    --card2:   #22263a;
+    --border:  rgba(255,255,255,0.08);
+    --text:    #f0f2ff;
+    --muted:   #7a7f9a;
+    --hint:    #4a4f6a;
+    --purple:  #a78bfa;
+    --blue:    #38bdf8;
+    --green:   #22d47a;
+    --yellow:  #f5a623;
+    --red:     #ff4757;
+    --r:       12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 2rem 1rem 4rem;
+  }
+
+  .wrap { max-width: 860px; margin: 0 auto; }
+
+  /* ── Header ── */
+  header { text-align: center; margin-bottom: 2.5rem; }
+  header h1 {
+    font-size: 28px; font-weight: 700;
+    background: linear-gradient(135deg, #a78bfa, #38bdf8);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text; margin-bottom: 8px;
+  }
+  header p { color: var(--muted); font-size: 14px; }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    padding: 1.5rem;
+    margin-bottom: 1rem;
+  }
+  .card-title {
+    font-size: 11px; font-weight: 700; letter-spacing: .09em;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 1rem;
+  }
+
+  /* ── Step badge ── */
+  .step-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; border-radius: 50%;
+    background: rgba(108,99,255,.2); color: var(--purple);
+    font-size: 12px; font-weight: 700; margin-right: 10px; flex-shrink: 0;
+  }
+  .step-row { display: flex; align-items: flex-start; gap: 0; margin-bottom: 1.1rem; }
+  .step-row:last-child { margin-bottom: 0; }
+  .step-content h3 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  .step-content p  { font-size: 13px; color: var(--muted); line-height: 1.6; }
+
+  /* ── Stat row ── */
+  .stat-row { display: grid; grid-template-columns: repeat(3,1fr); gap: .75rem; margin-bottom: 1rem; }
+  .stat {
+    background: var(--card2); border-radius: var(--r);
+    padding: 1rem; text-align: center;
+    border: 1px solid var(--border);
+  }
+  .stat-num { font-size: 26px; font-weight: 700; }
+  .stat-lbl { font-size: 11px; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: .05em; }
+
+  /* ── Confusion matrix ── */
+  .cm-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .cm-row  { display: flex; gap: 6px; }
+  .cm-cell {
+    width: 120px; height: 90px; border-radius: var(--r);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    border: 1px solid var(--border);
+  }
+  .cm-num  { font-size: 28px; font-weight: 700; }
+  .cm-lbl  { font-size: 11px; color: var(--muted); margin-top: 4px; text-align: center; }
+  .cm-tp   { background: rgba(34,212,122,.1);  border-color: rgba(34,212,122,.25); }
+  .cm-tn   { background: rgba(56,189,248,.1);  border-color: rgba(56,189,248,.25); }
+  .cm-fp   { background: rgba(245,166,35,.1);  border-color: rgba(245,166,35,.25); }
+  .cm-fn   { background: rgba(255,71,87,.12);  border-color: rgba(255,71,87,.25); }
+  .cm-axis { font-size: 11px; color: var(--hint); text-transform: uppercase; letter-spacing: .05em; }
+
+  /* ── Metric row ── */
+  .metric-row { display: grid; grid-template-columns: repeat(4,1fr); gap: .75rem; }
+  .metric {
+    background: var(--card2); border-radius: var(--r);
+    padding: .85rem; text-align: center;
+    border: 1px solid var(--border);
+  }
+  .metric-val { font-size: 22px; font-weight: 700; }
+  .metric-lbl { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+  /* ── Keyword bars ── */
+  .kw-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .kw-label { font-size: 13px; font-family: monospace; color: var(--muted); width: 110px; flex-shrink: 0; text-align: right; }
+  .kw-track { flex: 1; height: 12px; background: var(--card2); border-radius: 6px; overflow: hidden; }
+  .kw-fill  { height: 100%; border-radius: 6px; }
+  .kw-val   { font-size: 12px; color: var(--hint); width: 36px; flex-shrink: 0; font-family: monospace; }
+
+  /* ── Live classifier ── */
+  .input-area {
+    width: 100%; background: var(--card2);
+    border: 1px solid rgba(255,255,255,.14);
+    border-radius: var(--r); color: var(--text);
+    font-size: 14px; padding: 12px 14px;
+    resize: vertical; min-height: 100px;
+    outline: none; font-family: inherit;
+    transition: border-color .2s;
+    display: block;
+  }
+  .input-area:focus { border-color: var(--purple); }
+
+  .btn-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .btn {
+    font-size: 13px; padding: 9px 18px;
+    border-radius: var(--r); cursor: pointer;
+    border: 1px solid rgba(167,139,250,.3);
+    background: rgba(108,99,255,.12); color: var(--purple);
+    transition: background .2s; font-weight: 500;
+  }
+  .btn:hover { background: rgba(108,99,255,.25); }
+  .btn-ghost {
+    background: transparent; border-color: var(--border);
+    color: var(--muted);
+  }
+  .btn-ghost:hover { background: var(--card2); color: var(--text); }
+
+  .result-box {
+    display: none; margin-top: 1rem;
+    border-radius: var(--r); padding: 1rem 1.25rem;
+    border: 1px solid;
+  }
+  .result-phish { background: rgba(255,71,87,.08);  border-color: rgba(255,71,87,.3);  }
+  .result-safe  { background: rgba(34,212,122,.08); border-color: rgba(34,212,122,.3); }
+  .result-title { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+  .result-desc  { font-size: 13px; color: var(--muted); line-height: 1.6; }
+
+  .signal-list { margin-top: 1rem; }
+  .signal-item {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 13px; padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .signal-item:last-child { border-bottom: none; }
+  .signal-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+  /* ── Confidence bar ── */
+  .conf-wrap { margin-top: .75rem; }
+  .conf-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .conf-track { height: 8px; border-radius: 4px; background: var(--card2); overflow: hidden; }
+  .conf-fill  { height: 100%; border-radius: 4px; transition: width .5s cubic-bezier(.4,0,.2,1); }
+
+  /* ── Sample emails ── */
+  .sample-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: .75rem; }
+  .sample-btn {
+    font-size: 12px; padding: 5px 12px; border-radius: 20px; cursor: pointer;
+    border: 1px solid; transition: opacity .2s;
+  }
+  .sample-btn:hover { opacity: .8; }
+  .sample-phish { background: rgba(255,71,87,.1); border-color: rgba(255,71,87,.3); color: var(--red); }
+  .sample-safe  { background: rgba(34,212,122,.1); border-color: rgba(34,212,122,.3); color: var(--green); }
+
+  /* ── Concept grid ── */
+  .concept-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+  .concept-card { background: var(--card2); border-radius: var(--r); padding: 1rem; border: 1px solid var(--border); }
+  .concept-icon { font-size: 22px; margin-bottom: 6px; }
+  .concept-title { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .concept-body  { font-size: 12px; color: var(--muted); line-height: 1.6; }
+
+  code {
+    font-family: monospace; font-size: 12px;
+    background: var(--card2); padding: 2px 6px;
+    border-radius: 5px; color: var(--blue);
+  }
+
+  @media (max-width: 580px) {
+    .stat-row    { grid-template-columns: 1fr 1fr; }
+    .metric-row  { grid-template-columns: 1fr 1fr; }
+    .concept-grid{ grid-template-columns: 1fr; }
+    .cm-cell     { width: 90px; height: 75px; }
+    .cm-num      { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Header -->
+  <header>
+    <h1>Phishing Email Detector</h1>
+    <p>Machine Learning with Scikit-learn &mdash; beginner friendly</p>
+  </header>
+
+  <!-- How it works -->
+  <div class="card">
+    <div class="card-title">How the model works (step by step)</div>
+
+    <div class="step-row">
+      <span class="step-badge">1</span>
+      <div class="step-content">
+        <h3>Collect labelled emails</h3>
+        <p>We build a dataset of 36 emails &mdash; half phishing, half safe. Each email has a label so the model knows the correct answer.</p>
+      </div>
+    </div>
+
+    <div class="step-row">
+      <span class="step-badge">2</span>
+      <div class="step-content">
+        <h3>Convert text to numbers (TF-IDF)</h3>
+        <p>Computers cannot read words. <strong>TF-IDF</strong> turns each email into a row of numbers. Words that appear a lot in phishing but rarely in safe emails get <em>high scores</em>.</p>
+      </div>
+    </div>
+
+    <div class="step-row">
+      <span class="step-badge">3</span>
+      <div class="step-content">
+        <h3>Train a Naive Bayes model</h3>
+        <p><strong>Naive Bayes</strong> calculates the probability that a word like &ldquo;urgent&rdquo; or &ldquo;verify&rdquo; appears in phishing vs safe emails. It then multiplies those probabilities to classify new emails.</p>
+      </div>
+    </div>
+
+    <div class="step-row">
+      <span class="step-badge">4</span>
+      <div class="step-content">
+        <h3>Test on unseen emails</h3>
+        <p>We hold back 25% of the data for testing. The model has never seen these &mdash; so the accuracy score is honest and realistic.</p>
+      </div>
+    </div>
+
+    <div class="step-row">
+      <span class="step-badge">5</span>
+      <div class="step-content">
+        <h3>Read the confusion matrix</h3>
+        <p>A 2&times;2 grid showing exactly where the model is right or wrong. The most dangerous error is a <strong>False Negative</strong> (phishing email called safe).</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dataset stats -->
+  <div class="card">
+    <div class="card-title">Dataset overview</div>
+    <div class="stat-row">
+      <div class="stat">
+        <div class="stat-num" style="color:var(--purple)">36</div>
+        <div class="stat-lbl">Total emails</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num" style="color:var(--red)">18</div>
+        <div class="stat-lbl">Phishing</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num" style="color:var(--green)">18</div>
+        <div class="stat-lbl">Safe</div>
+      </div>
+    </div>
+    <div class="stat-row" style="margin-bottom:0">
+      <div class="stat">
+        <div class="stat-num" style="color:var(--blue)">27</div>
+        <div class="stat-lbl">Training (75%)</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num" style="color:var(--yellow)">9</div>
+        <div class="stat-lbl">Testing (25%)</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num" style="color:var(--green)">229</div>
+        <div class="stat-lbl">Unique words</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Model results -->
+  <div class="card">
+    <div class="card-title">Model results (Naive Bayes + TF-IDF)</div>
+    <div class="metric-row" style="margin-bottom:1.5rem">
+      <div class="metric">
+        <div class="metric-val" style="color:var(--green)">88.9%</div>
+        <div class="metric-lbl">Accuracy</div>
+      </div>
+      <div class="metric">
+        <div class="metric-val" style="color:var(--blue)">80%</div>
+        <div class="metric-lbl">Precision</div>
+      </div>
+      <div class="metric">
+        <div class="metric-val" style="color:var(--purple)">100%</div>
+        <div class="metric-lbl">Recall</div>
+      </div>
+      <div class="metric">
+        <div class="metric-val" style="color:var(--yellow)">88.9%</div>
+        <div class="metric-lbl">F1 Score</div>
+      </div>
+    </div>
+
+    <!-- Confusion matrix -->
+    <div class="card-title">Confusion matrix</div>
+    <div class="cm-wrap">
+      <div style="display:flex;gap:6px;margin-bottom:2px;padding-left:80px">
+        <div style="width:120px;text-align:center" class="cm-axis">Pred: Safe</div>
+        <div style="width:120px;text-align:center" class="cm-axis">Pred: Phishing</div>
+      </div>
+      <div class="cm-row">
+        <div style="width:74px;display:flex;align-items:center;justify-content:flex-end;padding-right:6px" class="cm-axis">Actual Safe</div>
+        <div class="cm-cell cm-tn">
+          <div class="cm-num" style="color:var(--blue)">4</div>
+          <div class="cm-lbl">True Negative<br><small>Correctly safe</small></div>
+        </div>
+        <div class="cm-cell cm-fp">
+          <div class="cm-num" style="color:var(--yellow)">1</div>
+          <div class="cm-lbl">False Positive<br><small>Safe flagged</small></div>
+        </div>
+      </div>
+      <div class="cm-row">
+        <div style="width:74px;display:flex;align-items:center;justify-content:flex-end;padding-right:6px" class="cm-axis">Actual Phish</div>
+        <div class="cm-cell cm-fn">
+          <div class="cm-num" style="color:var(--red)">0</div>
+          <div class="cm-lbl">False Negative<br><small>Missed phishing!</small></div>
+        </div>
+        <div class="cm-cell cm-tp">
+          <div class="cm-num" style="color:var(--green)">4</div>
+          <div class="cm-lbl">True Positive<br><small>Caught phishing</small></div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:1rem;padding:10px 14px;background:rgba(34,212,122,.07);border:1px solid rgba(34,212,122,.2);border-radius:var(--r);font-size:13px;color:var(--muted)">
+      Zero phishing emails slipped through (False Negatives = 0). One safe email was over-flagged (False Positive = 1). Overall 8 out of 9 test emails were classified correctly.
+    </div>
+  </div>
+
+  <!-- Top phishing keywords -->
+  <div class="card">
+    <div class="card-title">Top phishing keywords (learned by the model)</div>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:1rem">
+      These are the words the model associates most strongly with phishing emails.
+      The higher the bar, the stronger the signal.
+    </p>
+    <div id="keywords"></div>
+  </div>
+
+  <!-- Live classifier -->
+  <div class="card">
+    <div class="card-title">Try it live &mdash; classify any email</div>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:1rem">
+      Paste or type any email text below. The rule-based engine mirrors the exact
+      features from <code>phishing_detector.py</code> and classifies instantly.
+    </p>
+
+    <div class="sample-row">
+      <span style="font-size:12px;color:var(--hint);align-self:center">Try a sample:</span>
+      <button class="sample-btn sample-phish" onclick="loadSample('phish1')">Phishing #1</button>
+      <button class="sample-btn sample-phish" onclick="loadSample('phish2')">Phishing #2</button>
+      <button class="sample-btn sample-safe"  onclick="loadSample('safe1')">Safe #1</button>
+      <button class="sample-btn sample-safe"  onclick="loadSample('safe2')">Safe #2</button>
+    </div>
+
+    <textarea class="input-area" id="emailInput" placeholder="Type or paste email text here..."></textarea>
+
+    <div class="btn-row">
+      <button class="btn" onclick="classify()">Classify email</button>
+      <button class="btn btn-ghost" onclick="clearInput()">Clear</button>
+    </div>
+
+    <div class="result-box" id="resultBox">
+      <div class="result-title" id="resultTitle"></div>
+      <div class="result-desc"  id="resultDesc"></div>
+      <div class="conf-wrap">
+        <div class="conf-label">
+          <span>Confidence</span>
+          <span id="confPct"></span>
+        </div>
+        <div class="conf-track">
+          <div class="conf-fill" id="confFill"></div>
+        </div>
+      </div>
+      <div class="signal-list" id="signalList"></div>
+    </div>
+  </div>
+
+  <!-- Key concepts -->
+  <div class="card">
+    <div class="card-title">Key concepts explained</div>
+    <div class="concept-grid">
+      <div class="concept-card">
+        <div class="concept-icon">🔢</div>
+        <div class="concept-title">TF-IDF</div>
+        <div class="concept-body">
+          <strong>Term Frequency &times; Inverse Document Frequency.</strong>
+          Gives high scores to words that appear often in one class (phishing) but rarely in the other (safe).
+          Turns words into numbers the model can process.
+        </div>
+      </div>
+      <div class="concept-card">
+        <div class="concept-icon">🎲</div>
+        <div class="concept-title">Naive Bayes</div>
+        <div class="concept-body">
+          Calculates the <strong>probability</strong> each word belongs to phishing or safe.
+          Multiplies all word probabilities together and picks the higher class.
+          Powers real spam filters in Gmail and Outlook.
+        </div>
+      </div>
+      <div class="concept-card">
+        <div class="concept-icon">📊</div>
+        <div class="concept-title">Confusion Matrix</div>
+        <div class="concept-body">
+          A 2&times;2 grid showing every type of prediction error.
+          <strong>False Negatives</strong> (phishing called safe) are the most dangerous.
+          <strong>False Positives</strong> (safe called phishing) are just annoying.
+        </div>
+      </div>
+      <div class="concept-card">
+        <div class="concept-icon">🎯</div>
+        <div class="concept-title">Precision vs Recall</div>
+        <div class="concept-body">
+          <strong>Precision:</strong> of all flagged phishing, how many really were?<br/>
+          <strong>Recall:</strong> of all real phishing emails, how many did we catch?<br/>
+          <strong>F1:</strong> the balanced average of both.
+        </div>
+      </div>
+      <div class="concept-card">
+        <div class="concept-icon">✂️</div>
+        <div class="concept-title">Train / Test Split</div>
+        <div class="concept-body">
+          We never test on emails the model already saw &mdash; that would be cheating!
+          75% of the data trains the model, 25% is kept hidden for honest accuracy testing.
+        </div>
+      </div>
+      <div class="concept-card">
+        <div class="concept-icon">⚠️</div>
+        <div class="concept-title">Why 100% isn&apos;t real</div>
+        <div class="concept-body">
+          Our dataset is small and synthetic. Real phishing is far more sophisticated.
+          In production, use thousands of real emails and monitor False Negatives closely.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Run instructions -->
+  <div class="card">
+    <div class="card-title">Run the Python script</div>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:1rem">Follow these steps in VS Code to run <code>phishing_detector.py</code></p>
+
+    <div class="step-row">
+      <span class="step-badge">1</span>
+      <div class="step-content">
+        <h3>Install the library</h3>
+        <p>Open the terminal in VS Code and run:<br/><code>pip install scikit-learn</code></p>
+      </div>
+    </div>
+    <div class="step-row">
+      <span class="step-badge">2</span>
+      <div class="step-content">
+        <h3>Run the script</h3>
+        <p><code>python phishing_detector.py</code><br/>You will see the accuracy, confusion matrix, and top keywords printed.</p>
+      </div>
+    </div>
+    <div class="step-row" style="margin-bottom:0">
+      <span class="step-badge">3</span>
+      <div class="step-content">
+        <h3>Try your own emails</h3>
+        <p>The script ends with a live prompt. Type any email text and press Enter &mdash; it classifies it instantly!</p>
+      </div>
+    </div>
+  </div>
+
+</div><!-- end .wrap -->
+
+<script>
+// ── Keyword chart ──────────────────────────────────────────────
+const KEYWORDS = [
+  {word:'verify',   score:92}, {word:'account',  score:88},
+  {word:'urgent',   score:85}, {word:'click',    score:83},
+  {word:'claim',    score:80}, {word:'secure',   score:77},
+  {word:'dollars',  score:74}, {word:'billing',  score:70},
+  {word:'now',      score:66}, {word:'suspended',score:63},
+  {word:'login',    score:60}, {word:'refund',   score:57},
+  {word:'expire',   score:53}, {word:'winner',   score:50},
+  {word:'prize',    score:46},
+];
+
+const kwEl = document.getElementById('keywords');
+KEYWORDS.forEach(k => {
+  kwEl.innerHTML += `
+    <div class="kw-row">
+      <div class="kw-label">${k.word}</div>
+      <div class="kw-track">
+        <div class="kw-fill" style="width:${k.score}%;background:linear-gradient(90deg,#ff4757aa,#ff6b78)"></div>
+      </div>
+      <div class="kw-val">${k.score}</div>
+    </div>`;
+});
+
+// ── Sample emails ──────────────────────────────────────────────
+const SAMPLES = {
+  phish1: "URGENT your bank account is suspended click http://fake-bank.tk/login to verify NOW or lose access forever",
+  phish2: "Congratulations you WON 5000 dollars claim your prize at http://prize-claim.xyz expires TONIGHT limited offer",
+  safe1:  "Hi team the project meeting is scheduled for Thursday at 2pm please review the agenda beforehand",
+  safe2:  "Thank you for your purchase your receipt is attached we hope you enjoy your new product",
+};
+
+function loadSample(key) {
+  document.getElementById('emailInput').value = SAMPLES[key];
+  classify();
+}
+
+function clearInput() {
+  document.getElementById('emailInput').value = '';
+  document.getElementById('resultBox').style.display = 'none';
+}
+
+// ── Rule-based classifier (mirrors Python features) ───────────
+const PHISH_WORDS = [
+  'urgent','verify','immediately','suspended','click',
+  'confirm','account','password','expire','winner','prize',
+  'claim','act now','bank','login','secure','alert',
+  'warning','cancel','congratulations','reward','locked',
+  'disabled','selected','transfer','refund','billing',
+  'terminate','breach','limited time'
+];
+const BAD_TLDS  = ['.tk','.ml','.ga','.cf','.xyz','.ru','.win','.loan','.click'];
+const SHORTENERS= ['bit.ly','tinyurl','t.co','goo.gl','ow.ly'];
+
+function classify() {
+  const text = document.getElementById('emailInput').value.trim();
+  if (!text) { alert('Please enter some email text first.'); return; }
+
+  const t = text.toLowerCase();
+  let score = 0;
+  const signals = [];
+
+  // Check URLs
+  const urls = (text.match(/http[s]?:\/\/\S+/g) || []);
+  if (urls.length) {
+    score += urls.length * 20;
+    signals.push({ text: `${urls.length} URL(s) found`, bad: true, weight: urls.length * 20 });
+  }
+
+  // Check phishing keywords
+  const found = PHISH_WORDS.filter(w => t.includes(w));
+  if (found.length) {
+    score += found.length * 10;
+    signals.push({ text: `Suspicious words: ${found.slice(0,5).join(', ')}`, bad: true, weight: found.length * 10 });
+  }
+
+  // Check IP-based URLs
+  if (/http[s]?:\/\/\d+\.\d+\.\d+\.\d+/.test(t)) {
+    score += 40;
+    signals.push({ text: 'IP address used as URL (never in safe emails)', bad: true, weight: 40 });
+  }
+
+  // Check bad TLDs
+  const badTld = BAD_TLDS.filter(b => t.includes(b));
+  if (badTld.length) {
+    score += 35;
+    signals.push({ text: `Suspicious domain ending: ${badTld[0]}`, bad: true, weight: 35 });
+  }
+
+  // Check URL shorteners
+  const short = SHORTENERS.filter(s => t.includes(s));
+  if (short.length) {
+    score += 25;
+    signals.push({ text: 'URL shortener detected (hides real destination)', bad: true, weight: 25 });
+  }
+
+  // Check exclamation marks
+  const excl = (text.match(/!/g) || []).length;
+  if (excl > 1) {
+    score += excl * 5;
+    signals.push({ text: `${excl} exclamation marks (creates panic)`, bad: true, weight: excl * 5 });
+  }
+
+  // Check ALL CAPS words
+  const capsWords = (text.match(/\b[A-Z]{4,}\b/g) || []);
+  if (capsWords.length > 1) {
+    score += capsWords.length * 6;
+    signals.push({ text: `ALL CAPS words: ${capsWords.slice(0,3).join(', ')}`, bad: true, weight: capsWords.length * 6 });
+  }
+
+  // Good signals (safe indicators)
+  if (!urls.length && !found.length) {
+    signals.push({ text: 'No suspicious URLs or keywords found', bad: false, weight: 0 });
+  }
+  if (t.includes('meeting') || t.includes('team') || t.includes('schedule')) {
+    signals.push({ text: 'Contains workplace/normal language', bad: false, weight: 0 });
+  }
+
+  // ── Render result ──
+  const isPhishing = score >= 25;
+  const confidence = Math.min(Math.round(isPhishing ? Math.min(score, 100) : Math.max(100 - score, 55)), 99);
+  const box = document.getElementById('resultBox');
+  box.style.display = 'block';
+  box.className = 'result-box ' + (isPhishing ? 'result-phish' : 'result-safe');
+
+  document.getElementById('resultTitle').textContent = isPhishing ? '⚠️  Phishing detected' : '✅  Likely safe';
+  document.getElementById('resultTitle').style.color = isPhishing ? 'var(--red)' : 'var(--green)';
+  document.getElementById('resultDesc').textContent  = isPhishing
+    ? `Risk score: ${Math.min(score, 100)}/100 — This email shows multiple phishing patterns.`
+    : `Risk score: ${score}/100 — No strong phishing signals found.`;
+
+  document.getElementById('confPct').textContent = confidence + '%';
+  const fill = document.getElementById('confFill');
+  fill.style.width = confidence + '%';
+  fill.style.background = isPhishing ? 'var(--red)' : 'var(--green)';
+
+  const sl = document.getElementById('signalList');
+  sl.innerHTML = '<div style="font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--hint);margin-bottom:4px">Signal breakdown</div>';
+  signals.forEach(s => {
+    sl.innerHTML += `
+      <div class="signal-item">
+        <div class="signal-dot" style="background:${s.bad && s.weight ? 'var(--red)' : 'var(--green)'}"></div>
+        <span>${s.text}</span>
+        ${s.weight ? `<span style="margin-left:auto;font-size:11px;color:var(--hint);font-family:monospace">+${s.weight}</span>` : ''}
+      </div>`;
+  });
+
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// Ctrl+Enter shortcut
+document.getElementById('emailInput').addEventListener('keydown', e => {
+  if (e.ctrlKey && e.key === 'Enter') classify();
+});
+</script>
+</body>
+</html>
